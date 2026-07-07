@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildCreateBody,
   canEditOrder,
+  fkOptionsFromRows,
   normalizeChange,
   ORDER_TABS,
 } from "./orders";
@@ -81,5 +82,18 @@ describe("buildCreateBody", () => {
   });
   it("keeps an explicit status", () => {
     expect(buildCreateBody({ status: "confirmed" }).status).toBe("confirmed");
+  });
+});
+
+describe("fkOptionsFromRows", () => {
+  it("takes each record's name, sorted and de-duped", () => {
+    expect(
+      fkOptionsFromRows([{ name: "beta" }, { name: "alpha" }, { name: "beta" }]),
+    ).toEqual(["alpha", "beta"]);
+  });
+  it("falls back to reference and skips missing/blank keys", () => {
+    expect(
+      fkOptionsFromRows([{ reference: "PO#1" }, { name: "" }, { other: "x" }]),
+    ).toEqual(["PO#1"]);
   });
 });

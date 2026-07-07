@@ -207,8 +207,20 @@ export async function createOrder(
   }
 }
 
+// The natural key (`name`, or `reference` as a fallback) of each record, sorted
+// and de-duped — the picker options for a foreign-key field. Pure; unit-tested.
+export function fkOptionsFromRows(rows: RecordRow[]): string[] {
+  const names = new Set<string>();
+  for (const r of rows) {
+    const n = r.name ?? r.reference;
+    if (typeof n === "string" && n) names.add(n);
+  }
+  return [...names].sort();
+}
+
 // Fetch the selectable options for a foreign-key field (operation / item /
-// supplier / location) — the records' natural key (`name`), sorted & de-duped.
+// supplier / location). NB: the DRF list may paginate — this reads the first
+// page, which covers typical master-data sizes; server-side search is a follow-on.
 export async function fetchFkOptions(
   listEndpoint: string,
   scenario = "",
@@ -218,11 +230,5 @@ export async function fetchFkOptions(
   const res = await authedFetch(`${prefix}${listEndpoint}${sep}format=json`);
   if (!res.ok) throw new HttpError(res.status, `options fetch failed: ${res.status}`);
   const json = (await res.json()) as unknown;
-  const rows = parseRecords(json as Parameters<typeof parseRecords>[0]);
-  const names = new Set<string>();
-  for (const r of rows) {
-    const n = r.name ?? r.reference;
-    if (typeof n === "string" && n) names.add(n);
-  }
-  return [...names].sort();
+  return fkOptionsFromRows(parseRecords(json as Parameters<typeof parseRecords>[0]));
 }

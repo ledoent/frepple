@@ -201,6 +201,7 @@ export default function RecordTable({
           value={cur}
           onChange={(e) => set(e.target.value)}
           aria-label={f.label}
+          aria-required={f.required || undefined}
         >
           {(f.options ?? []).map((o) => (
             <option key={o} value={o}>
@@ -222,6 +223,7 @@ export default function RecordTable({
             placeholder={opts.length ? "Search…" : "loading…"}
             onChange={(e) => set(e.target.value)}
             aria-label={f.label}
+            aria-required={f.required || undefined}
           />
           <datalist id={listId}>
             {opts.map((o) => (
@@ -239,6 +241,7 @@ export default function RecordTable({
         placeholder={f.placeholder}
         onChange={(e) => set(e.target.value)}
         aria-label={f.label}
+        aria-required={f.required || undefined}
       />
     );
   }

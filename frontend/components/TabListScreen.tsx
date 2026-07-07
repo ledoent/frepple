@@ -180,6 +180,9 @@ export default function TabListScreen({
         )}
         {!loading && !error && (
           <RecordTable
+            // remount per tab so per-row edit / open create-form / filter state
+            // never leaks across order types (each tab has different fields).
+            key={tabKey}
             columns={cols}
             records={records}
             filterKeys={filterKeys}

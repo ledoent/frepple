@@ -20,6 +20,18 @@ export type Column = {
   options?: readonly string[];
 };
 
+// A field in a create form (the "new record" row). `fk` fields pick a foreign
+// key by natural key, loading options from `fkSource`; the rest map to inputs.
+export type CreateField = {
+  key: string;
+  label: string;
+  kind: "text" | "number" | "date" | "select" | "fk";
+  required?: boolean;
+  options?: readonly string[]; // select
+  fkSource?: string; // fk: source endpoint for the option list
+  placeholder?: string;
+};
+
 type RawList = RecordRow[] | { rows?: RecordRow[]; data?: { rows?: RecordRow[] } };
 
 // Normalise a DRF array, a GridReport `{rows}` stream, or an enriched

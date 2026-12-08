@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { cellText, type Column, type RecordRow } from "@/lib/records";
+import { useEffect, useMemo, useState } from "react";
+import {
+  cellText,
+  type Column,
+  type CreateField,
+  type RecordRow,
+} from "@/lib/records";
 
 // Editing hooks the table to a persistence layer. The page provides save/delete;
 // the table owns the per-row edit/delete UI + optimistic state.
@@ -10,6 +15,14 @@ export type EditConfig = {
   canEdit?: (row: RecordRow) => boolean; // locked rows are read-only
   onSave: (row: RecordRow, changes: Record<string, unknown>) => Promise<void>;
   onDelete: (row: RecordRow) => Promise<void>;
+};
+
+// Create hooks the "new record" form to a persistence layer + a foreign-key
+// option loader. The page provides onCreate/loadOptions; the table owns the form.
+export type CreateConfig = {
+  fields: CreateField[];
+  onCreate: (draft: Record<string, unknown>) => Promise<void>;
+  loadOptions: (fkSource: string) => Promise<string[]>;
 };
 
 function pillClass(status: string): string {
@@ -28,12 +41,14 @@ export default function RecordTable({
   records,
   filterKeys,
   edit,
+  create,
   emptyText = "NO RECORDS",
 }: {
   columns: Column[];
   records: RecordRow[];
   filterKeys?: string[];
   edit?: EditConfig;
+  create?: CreateConfig;
   emptyText?: string;
 }) {
   const [q, setQ] = useState("");
@@ -42,6 +57,66 @@ export default function RecordTable({
   const [pending, setPending] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const keys = filterKeys ?? columns.map((c) => c.key);
+
+  // --- create ("new record") form state ---
+  const [creating, setCreating] = useState(false);
+  const [newDraft, setNewDraft] = useState<Record<string, unknown>>({});
+  const [creatingBusy, setCreatingBusy] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+  const [fkOpts, setFkOpts] = useState<Record<string, string[]>>({});
+
+  // Load foreign-key options once the form opens (operation/item/supplier/…).
+  useEffect(() => {
+    if (!creating || !create) return;
+    let cancelled = false;
+    const sources = [
+      ...new Set(create.fields.filter((f) => f.fkSource).map((f) => f.fkSource!)),
+    ];
+    for (const src of sources) {
+      if (fkOpts[src]) continue;
+      create
+        .loadOptions(src)
+        .then((opts) => {
+          if (!cancelled) setFkOpts((m) => ({ ...m, [src]: opts }));
+        })
+        .catch(() => {
+          /* the field stays a free-text input if options can't load */
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [creating, create, fkOpts]);
+
+  const missingRequired = create
+    ? create.fields
+        .filter((f) => f.required && !String(newDraft[f.key] ?? "").trim())
+        .map((f) => f.label)
+    : [];
+
+  function openCreate() {
+    setCreateErr(null);
+    setNewDraft({});
+    setCreating(true);
+  }
+  function cancelCreate() {
+    setCreating(false);
+    setNewDraft({});
+    setCreateErr(null);
+  }
+  async function submitCreate() {
+    if (!create || missingRequired.length) return;
+    setCreatingBusy(true);
+    setCreateErr(null);
+    try {
+      await create.onCreate(newDraft); // page reloads on success
+      cancelCreate();
+    } catch (e) {
+      setCreateErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCreatingBusy(false);
+    }
+  }
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -115,6 +190,62 @@ export default function RecordTable({
     );
   }
 
+  // Render one create-form input for a field (text/number/date/select/fk).
+  function createInput(f: CreateField) {
+    const cur = String(newDraft[f.key] ?? "");
+    const set = (v: unknown) => setNewDraft((d) => ({ ...d, [f.key]: v }));
+    if (f.kind === "select") {
+      return (
+        <select
+          className="cell-input"
+          value={cur}
+          onChange={(e) => set(e.target.value)}
+          aria-label={f.label}
+          aria-required={f.required || undefined}
+        >
+          {(f.options ?? []).map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (f.kind === "fk") {
+      const listId = `fk-${f.key}`;
+      const opts = (f.fkSource && fkOpts[f.fkSource]) || [];
+      return (
+        <>
+          <input
+            className="cell-input"
+            list={listId}
+            value={cur}
+            placeholder={opts.length ? "Search…" : "loading…"}
+            onChange={(e) => set(e.target.value)}
+            aria-label={f.label}
+            aria-required={f.required || undefined}
+          />
+          <datalist id={listId}>
+            {opts.map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
+        </>
+      );
+    }
+    return (
+      <input
+        className="cell-input"
+        type={f.kind === "number" ? "number" : f.kind === "date" ? "date" : "text"}
+        value={cur}
+        placeholder={f.placeholder}
+        onChange={(e) => set(e.target.value)}
+        aria-label={f.label}
+        aria-required={f.required || undefined}
+      />
+    );
+  }
+
   return (
     <>
       <div className="record-toolbar">
@@ -130,7 +261,44 @@ export default function RecordTable({
           {rows.length}
           {rows.length !== records.length ? ` / ${records.length}` : ""} rows
         </span>
+        {create && !creating && (
+          <button className="rowbtn rowbtn--ok create-new" onClick={openCreate}>
+            + New
+          </button>
+        )}
       </div>
+
+      {create && creating && (
+        <div className="create-form" role="group" aria-label="New record">
+          <div className="create-grid">
+            {create.fields.map((f) => (
+              <label key={f.key} className="create-field">
+                <span className="create-label">
+                  {f.label}
+                  {f.required && <span className="create-req" aria-hidden> *</span>}
+                </span>
+                {createInput(f)}
+              </label>
+            ))}
+          </div>
+          {createErr && <div className="create-err">{createErr}</div>}
+          <div className="create-actions">
+            <button
+              className="rowbtn rowbtn--ok"
+              onClick={submitCreate}
+              disabled={creatingBusy || missingRequired.length > 0}
+              title={
+                missingRequired.length ? `Required: ${missingRequired.join(", ")}` : undefined
+              }
+            >
+              {creatingBusy ? "Creating…" : "Create"}
+            </button>
+            <button className="rowbtn" onClick={cancelCreate} disabled={creatingBusy}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {!rows.length ? (
         <div className="empty">{q ? "NO MATCHES" : emptyText}</div>

@@ -1340,3 +1340,54 @@ table.grid thead th {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Orders "new record" create form (Phase 3 CRUD) --------------------- */
+.create-new {
+  margin-left: auto; /* push to the right edge of the toolbar */
+}
+.create-form {
+  border: 1px solid var(--line-bright);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+.create-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 16px;
+}
+.create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.create-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.create-req {
+  color: var(--signal);
+}
+/* create-form inputs span their field (the default .cell-input is a narrow,
+   right-aligned numeric cell used inside the grid). */
+.create-field .cell-input {
+  width: 100%;
+  text-align: left;
+}
+.create-err {
+  margin-top: 10px;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  color: var(--fail);
+  white-space: pre-wrap;
+}
+.create-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}

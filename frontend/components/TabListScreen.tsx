@@ -5,7 +5,7 @@ import { isAuthError } from "@/lib/errors";
 import { loginUrl } from "@/lib/session";
 import { useRecordList } from "@/lib/useRecordList";
 import { useToast } from "@/components/Toast";
-import type { Column, RecordRow } from "@/lib/records";
+import type { Column, CreateField, RecordRow } from "@/lib/records";
 import RecordTable from "@/components/RecordTable";
 
 // Inline-edit wiring for an editable list (orders): persist a change / a delete
@@ -17,12 +17,20 @@ export type EditableConfig = {
   remove: (endpoint: string, row: RecordRow) => Promise<void>;
 };
 
+// Create wiring: POST a new record to the active tab's endpoint, and load
+// foreign-key options from a source endpoint. Toast + reload added here.
+export type CreatableConfig = {
+  create: (endpoint: string, draft: Record<string, unknown>) => Promise<void>;
+  loadOptions: (sourceEndpoint: string) => Promise<string[]>;
+};
+
 export type ListTab = {
   key: string;
   label: string;
   endpoint: string;
   // Per-tab columns (orders); falls back to the screen-level `columns` (problems).
   columns?: Column[];
+  create?: CreateField[]; // per-tab create-form fields (present => creatable)
 };
 
 // Shared chrome for the Phase 3 flat-list screens (Problems/Constraints, Orders):
@@ -38,6 +46,7 @@ export default function TabListScreen({
   columns,
   filterKeys,
   editable,
+  creatable,
   emptyText,
 }: {
   eyebrow: string;
@@ -48,6 +57,7 @@ export default function TabListScreen({
   columns?: Column[]; // default columns when a tab doesn't carry its own
   filterKeys?: string[];
   editable?: EditableConfig; // present => inline edit/delete
+  creatable?: CreatableConfig; // present + tab.create => a "new record" form
   emptyText?: string;
 }) {
   const [tabKey, setTabKey] = useState(tabs[0].key);
@@ -86,6 +96,25 @@ export default function TabListScreen({
         },
       }
     : undefined;
+
+  // Build the create-form config when the active tab declares create fields.
+  const create =
+    creatable && tab.create && tab.create.length
+      ? {
+          fields: tab.create,
+          loadOptions: creatable.loadOptions,
+          onCreate: async (draft: Record<string, unknown>) => {
+            try {
+              await creatable.create(tab.endpoint, draft);
+              toast("ok", "Created", `New ${tab.label.toLowerCase()} order added.`);
+              reload();
+            } catch (e) {
+              errToast(e);
+              throw e;
+            }
+          },
+        }
+      : undefined;
 
   function errToast(e: unknown) {
     if (isAuthError(e)) toast("error", "Sign-in required", "Sign in to edit.");
@@ -151,10 +180,14 @@ export default function TabListScreen({
         )}
         {!loading && !error && (
           <RecordTable
+            // remount per tab so per-row edit / open create-form / filter state
+            // never leaks across order types (each tab has different fields).
+            key={tabKey}
             columns={cols}
             records={records}
             filterKeys={filterKeys}
             edit={edit}
+            create={create}
             emptyText={emptyText}
           />
         )}
